@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Las Tres Direcciones - Revista Interactiva</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;1,700&family=Poppins:ital,wght@1,600&family=Montserrat:wght@400;600;800&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --azul-petroleo: #1a7a8a;
+    --azul-marino: #0f3460;
+    --rosa-coral: #e94560;
+    --papel-roto: #f4f1ea;
+    --flip-time: 1.2s;
+    --flip-ease: cubic-bezier(0.645, 0.045, 0.355, 1);
+  }
+
+  body {
+    font-family: 'Montserrat', sans-serif;
+    background: radial-gradient(circle at center, #2a3b4c 0%, #111a24 100%);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 15px;
+    overflow: hidden;
+  }
+
+  /* ============ LIBRO ============ */
+  .book-wrapper {
+    position: relative;
+    aspect-ratio: 42 / 29.7; 
+    height: 85vh; 
+    max-height: 950px;
+    max-width: 95vw;
+    perspective: 3000px;
+    perspective-origin: center center;
+  }
+
+  .book {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transform-style: preserve-3d;
+  }
+
+  .book::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 0;
+    width: 6px;
+    height: 100%;
+    transform: translateX(-50%);
+    background: linear-gradient(to right, rgba(0,0,0,0.3) 0%, rgba(0,0,0,0.02) 50%, rgba(0,0,0,0.3) 100%);
+    z-index: 400;
+    pointer-events: none;
+  }
+
+  .book-shadow {
+    position: absolute;
+    left: 2%;
+    right: 2%;
+    bottom: -15px;
+    height: 40px;
+    background: radial-gradient(ellipse at center, rgba(0,0,0,0.6) 0%, transparent 70%);
+    filter: blur(10px);
+    z-index: 0;
+  }
+
+  /* ============ HOJAS ============ */
+  .page {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    width: 50%;
+    background: #ffffff;
+    /* flat + overflow hidden: el zoom queda recortado dentro de la propia página */
+    transform-style: flat;
+    overflow: hidden;
+    /* hidden: la cara trasera nunca se ve a través de otra página */
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    box-shadow: 0 0 10px rgba(0,0,0,0.3);
+    transition: transform var(--flip-time) var(--flip-ease);
+    will-change: transform;
+  }
+
+  /* Sombra dinámica durante el giro */
+  .page::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 300;
+    pointer-events: none;
+    opacity: 0;
+  }
+  .page.right::after { background: linear-gradient(to right, rgba(0,0,0,0.35), rgba(0,0,0,0) 70%); }
+  .page.left::after  { background: linear-gradient(to left,  rgba(0,0,0,0.35), rgba(0,0,0,0) 70%); }
+  .page.flipping::after { animation: flipShade var(--flip-time) ease-in-out; }
+  @keyframes flipShade { 0% { opacity: 0; } 50% { opacity: 1; } 100% { opacity: 0; } }
+
+  .page.right {
+    right: 0;
+    left: auto;
+    transform-origin: left center;
+    border-radius: 0 4px 4px 0;
+    transform: rotateY(0deg);
+  }
+
+  .page.left {
+    left: 0;
+    right: auto;
+    transform-origin: right center;
+    border-radius: 4px 0 0 4px;
+    transform: rotateY(180deg);
+  }
+
+  .page.right.flipped { transform: rotateY(-180deg); }
+  .page.left.flipped  { transform: rotateY(0deg); }
+
+  /* ============ ZOOM Y PAN ============ */
+  .zoom-pan-container {
+    width: 100%;
+    height: 100%;
+    position: absolute;
+    top: 0; left: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transform-origin: center center;
+    transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+    will-change: transform;
+    cursor: grab;
+  }
+  .zoom-pan-container.panning { transition: none; cursor: grabbing; }
+
+  .page-img {
+    width: 100%;
+    height: 100%;
+    object-fit: fill; 
+    display: block;
+    user-select: none;
+    pointer-events: none; 
+  }
+
+  /* ============ BOTONES DE ZOOM ============ */
+  .page-zoom {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    display: flex;
+    gap: 5px;
+    z-index: 200;
+  }
+  .page.left .page-zoom { right: auto; left: 10px; }
+  
+  .zoom-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 1px solid rgba(0,0,0,0.2);
+    background: rgba(255,255,255,0.9);
+    color: #333;
+    font-weight: bold;
+    font-size: 16px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+    transition: all 0.2s;
+  }
+  .zoom-btn:hover { background: var(--rosa-coral); color: #fff; }
+
+  /* ============ JUEGOS ============ */
+  .game-container {
+    width: 100%;
+    height: 100%;
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .detective-escuela { background-color: #fbf8eb; background-image: radial-gradient(#d1d1d1 1px, transparent 1px); background-size: 15px 15px; padding: 15px; }
+  .deco-school { position: absolute; opacity: 0.15; pointer-events: none; z-index: 0; }
+  .deco-s1 { top: 5px; left: 5px; font-size: 60px; transform: rotate(-20deg); }
+  .deco-s2 { top: 10px; right: 5px; font-size: 50px; transform: rotate(20deg); }
+  .deco-s3 { bottom: 5px; left: 10px; font-size: 70px; transform: rotate(15deg); }
+  .deco-s4 { bottom: 10px; right: 5px; font-size: 60px; transform: rotate(-15deg); }
+
+  .d-header { text-align: center; margin-bottom: 10px; position: relative; z-index: 2; }
+  .d-header h1 { font-family: 'Playfair Display', serif; color: #0f5473; font-size: 1.6em; line-height: 1; }
+  .d-header h2 { font-family: 'Playfair Display', serif; font-style: italic; color: #218c9e; font-size: 1.3em; margin-top: -5px; margin-bottom: 5px; }
+  .d-header p { font-weight: 700; color: #333; font-size: 0.7em; text-decoration: underline; text-decoration-color: #fcc2c2; text-decoration-thickness: 2px; }
+
+  .d-top { display: flex; gap: 10px; margin-bottom: 10px; position: relative; z-index: 2; }
+  .d-case { flex: 1.2; background: #fff; border-radius: 8px; padding: 10px; box-shadow: 0 3px 8px rgba(0,0,0,0.05); border-left: 4px solid #218c9e; }
+  .d-case h3 { color: #0f5473; font-size: 0.75em; margin-bottom: 5px; }
+  .d-case p { font-size: 0.65em; color: #444; line-height: 1.4; margin-bottom: 5px; }
+  .d-case-img { width: 100%; height: 50px; background: #e0f2f1; border-radius: 5px; display: flex; align-items: center; justify-content: center; font-size: 2em; }
+
+  .d-drop-zone { flex: 1; background: #f4f7f6; border: 2px dashed #218c9e; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 8px; text-align: center; transition: all 0.2s; }
+  .d-drop-zone.drag-over { background: #e0f7fa; transform: scale(1.02); }
+  .d-drop-zone h3 { color: #0f5473; font-family: 'Playfair Display', serif; font-size: 0.9em; margin-bottom: 3px; }
+  .d-drop-zone .drop-hint { font-size: 0.6em; color: #666; font-weight: 600; }
+  .d-drop-zone .d-card { transform: scale(0.85); margin: -5px 0; box-shadow: none; border: 2px solid #218c9e; pointer-events: none; }
+  .d-drop-zone .d-card .d-card-header { display: none; }
+
+  .d-cards-area { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; position: relative; z-index: 2; }
+  .d-card { background: #fff; border-radius: 8px; padding: 8px; box-shadow: 0 2px 6px rgba(0,0,0,0.1); cursor: grab; display: flex; flex-direction: column; transition: all 0.2s; border: 2px solid transparent; }
+  .d-card:active { cursor: grabbing; }
+  .d-card.dragging { opacity: 0.5; transform: scale(0.95); }
+  .d-card-header { background: #58c6c0; color: #fff; text-align: center; padding: 4px; border-radius: 15px; font-weight: 700; font-size: 0.7em; margin-bottom: 5px; }
+  .d-card-body { display: flex; align-items: center; gap: 6px; }
+  .d-card-icon { font-size: 1.5em; background: #e0f2f1; padding: 4px; border-radius: 6px; }
+  .d-card-text { font-size: 0.6em; color: #444; line-height: 1.2; font-weight: 600; }
+  .d-card.correct { border-color: #4caf50; background: #e8f5e9; }
+  .d-card.wrong { animation: shake 0.4s ease-in-out; border-color: #e94560; }
+
+  .d-btn { display: block; width: 100%; margin-top: 12px; padding: 10px; background: #0f5473; color: #fff; border: none; border-radius: 20px; font-family: 'Montserrat', sans-serif; font-weight: 700; font-size: 0.8em; cursor: pointer; box-shadow: 0 4px 10px rgba(15, 84, 115, 0.4); transition: all 0.3s; position: relative; z-index: 2; }
+  .d-btn:hover { background: #1565c0; transform: translateY(-2px); }
+
+  .piezas-amistad { background-color: #fffaf0; padding: 25px 20px; align-items: center; }
+  .pa-title { font-family: 'Playfair Display', serif; color: #3b4e23; font-size: 1.8em; text-align: center; line-height: 1.1; }
+  .pa-title span { font-family: 'Poppins', sans-serif; font-style: italic; font-weight: 600; color: #e994ad; display: block; font-size: 1em; margin-top: 0px; letter-spacing: 2px; }
+  .pa-subtitle { background: #fcf0da; color: #333; padding: 10px; border-radius: 10px; text-align: center; font-weight: bold; margin: 15px 0; font-size: 0.8em; }
+  .pa-grid { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 400px; margin: 0 auto; }
+  .pa-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .pa-left { background: #facbc4; color: #333; padding: 10px; border-radius: 20px; width: 55%; font-size: 0.65em; text-align: right; font-weight: 600; cursor: pointer; border: 2px solid transparent; transition: all 0.2s; }
+  .pa-right { background: #aed2ea; color: #333; padding: 10px; border-radius: 20px; width: 40%; font-size: 0.7em; text-align: center; font-weight: bold; cursor: pointer; transition: all 0.3s; }
+  .pa-right.matched { background: #a8e6cf; border-color: #4caf50; color: #155724; cursor: default; }
+  .pa-btn { background: #aed2ea; color: #333; padding: 10px 30px; border: none; border-radius: 20px; font-family: 'Playfair Display', serif; font-size: 1em; margin-top: 20px; cursor: pointer; box-shadow: 0 3px 6px rgba(0,0,0,0.1); }
+
+  .detective-familia { background-color: #fcf5ed; padding: 25px 20px; align-items: center; justify-content: center; }
+  .df-title { font-family: 'Playfair Display', serif; font-size: 2em; text-align: center; color: #d9668f; line-height: 1; }
+  .df-title span { font-family: 'Poppins', sans-serif; font-style: italic; font-weight: 600; color: #c0523d; display: block; font-size: 0.9em; margin-top: 0px; }
+  .df-card { width: 100%; max-width: 380px; background: #e9a4b8; border-radius: 20px; padding: 15px; margin-top: 20px; text-align: center; color: #333; box-shadow: 0 4px 10px rgba(0,0,0,0.1); transition: background 0.3s; }
+  .df-card h3 { font-size: 0.9em; margin-bottom: 5px; }
+  .df-card p { font-size: 0.7em; line-height: 1.4; margin-bottom: 10px; font-weight: 600; }
+  .df-img-placeholder { width: 100%; height: 90px; background: rgba(255,255,255,0.4); border: 2px dashed rgba(0,0,0,0.2); border-radius: 10px; margin: 0 auto; display: flex; align-items: center; justify-content: center; color: #555; font-size: 0.7em; font-weight: bold; }
+  .df-img { display: block; width: 100%; height: auto; max-height: 30vh; object-fit: contain; border-radius: 10px; margin: 0 auto; }
+  .df-options { width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 10px; margin-top: 15px; }
+  .df-option { background: #8cc5d8; color: #333; padding: 10px 15px; border-radius: 25px; cursor: pointer; display: flex; align-items: center; font-size: 0.75em; font-weight: 600; transition: all 0.2s; }
+  .df-option:hover { transform: scale(1.02); }
+  .df-option.correct { background: #a8e6cf; border: 2px solid #4caf50; }
+  .df-option.wrong { background: #f8d7da; border: 2px solid #dc3545; }
+  .df-circle { width: 16px; height: 16px; border-radius: 50%; border: 1px solid #333; margin-right: 10px; display: inline-block; }
+  .df-option.selected .df-circle { background: #333; box-shadow: inset 0 0 0 3px #fff; }
+  .df-btn { background: #e994ad; color: #333; padding: 10px 30px; border: none; border-radius: 20px; font-family: 'Montserrat', sans-serif; font-size: 0.9em; font-weight: bold; margin-top: 20px; cursor: pointer; box-shadow: 0 3px 6px rgba(0,0,0,0.1); transition: transform 0.2s; }
+  .df-btn:hover { transform: scale(1.05); }
+
+  .modal-overlay { position: absolute; inset: 0; background: rgba(0,0,0,0.5); display: none; justify-content: center; align-items: center; z-index: 100; }
+  .modal-overlay.show { display: flex; }
+  .modal-content { background: #fff; padding: 20px; border-radius: 10px; text-align: center; width: 85%; box-shadow: 0 10px 30px rgba(0,0,0,0.3); }
+  .modal-content h3 { color: #0f5473; margin-bottom: 8px; font-size: 1.1em; }
+  .modal-content p { font-size: 0.8em; color: #555; margin-bottom: 15px; }
+  .modal-content button { background: #58c6c0; color: #fff; border: none; padding: 8px 20px; border-radius: 15px; font-weight: bold; cursor: pointer; font-size: 0.8em; }
+
+  .nav-buttons { display: flex; gap: 20px; margin-top: 20px; align-items: center; z-index: 500; position: relative;}
+  .nav-btn { background: var(--rosa-coral); color: white; border: none; padding: 10px 25px; font-size: 0.9em; border-radius: 30px; cursor: pointer; font-weight: bold; box-shadow: 0 4px 15px rgba(233, 69, 96, 0.4); transition: all 0.3s; }
+  .nav-btn:hover:not(:disabled) { transform: scale(1.05); }
+  .nav-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+  .page-indicator { color: #fff; font-size: 0.9em; letter-spacing: 2px; }
+  @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-4px); } 50% { transform: translateX(4px); } 75% { transform: translateX(-4px); } }
+
+  /* ============ DESBLOQUEA TU FUTURO ============ */
+  .dj-root { width: 100%; height: 100%; position: relative; container-type: inline-size; }
+  .dj-wrap { width: 100%; height: 100%; overflow-y: auto; background: #fff; }
+  #juego-desbloquea { font-size: 13px; font-size: 2.15cqw; font-family: 'Georgia', serif; background: #fff; color: #1a1a1a; padding: 2.6em 2.8em 3em; min-height: 100%; position: relative; overflow: hidden; display: flex; flex-direction: column; }
+  #juego-desbloquea * { box-sizing: border-box; }
+  #juego-desbloquea > *:not(.floral-decoration) { position: relative; z-index: 1; }
+  #juego-desbloquea .header { text-align: center; margin-bottom: 1.4em; }
+  #juego-desbloquea #djGameContent { flex: 1; display: flex; flex-direction: column; }
+  #juego-desbloquea .header h1 { font-family: 'Times New Roman', Times, serif; color: #003366; font-size: 3.5em; margin: 0; letter-spacing: 0.04em; line-height: 1.1; }
+  #juego-desbloquea .header h2 { font-family: 'Brush Script MT', cursive, sans-serif; color: #e84393; font-size: 3em; margin: -0.4em 0 0 0; transform: rotate(-5deg); font-weight: normal; }
+  #juego-desbloquea .intro-text { font-size: 1.1em; text-align: left; margin-bottom: 1.6em; line-height: 1.5; }
+  #juego-desbloquea .progress-bar { display: flex; border: 1px solid #000; margin-bottom: 2.2em; }
+  #juego-desbloquea .progress-step { flex: 1; text-align: center; padding: 0.9em 0; border-right: 1px solid #000; font-weight: bold; font-size: 1.2em; display: flex; flex-direction: column; align-items: center; background-color: #fff; transition: background-color 0.4s; }
+  #juego-desbloquea .progress-step:last-child { border-right: none; }
+  #juego-desbloquea .progress-step.unlocked { background-color: #d4e6d4; }
+  #juego-desbloquea .lock-icon { font-size: 1.25em; margin-bottom: 0.3em; }
+  #juego-desbloquea .category-tag { display: inline-block; background-color: #d8b4e2; color: #4a154b; font-weight: bold; padding: 0.3em 1.5em; border-radius: 1.25em; font-size: 1.2em; margin-bottom: 0.9em; }
+  #juego-desbloquea .case-title { font-size: 1.8em; margin: 0 0 0.55em 0; font-weight: normal; }
+  #juego-desbloquea .case-question { font-size: 1.1em; margin-bottom: 1.25em; line-height: 1.4; }
+  #juego-desbloquea .decision-label { font-weight: bold; margin-bottom: 0.6em; display: block; font-size: 1.1em; }
+  #juego-desbloquea .options { display: flex; flex-direction: column; justify-content: space-evenly; gap: 1.1em; flex: 1; margin: 0.8em 0 1.6em; }
+  #juego-desbloquea .option { display: flex; align-items: center; cursor: pointer; font-size: 1.1em; }
+  #juego-desbloquea .option input[type="radio"] { display: none; }
+  #juego-desbloquea .custom-radio { width: 1.25em; height: 1.25em; border: 1px solid #000; border-radius: 50%; margin-right: 0.9em; display: inline-block; position: relative; flex-shrink: 0; }
+  #juego-desbloquea .option input[type="radio"]:checked + .custom-radio::after { content: ''; width: 0.75em; height: 0.75em; background-color: #6a0dad; border-radius: 50%; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+  #juego-desbloquea .action-btn { display: block; width: 60%; margin: 0 auto; background-color: #d1c4d6; color: #000; border: none; padding: 0.7em; font-size: 1.5em; font-family: 'Times New Roman', Times, serif; font-weight: bold; border-radius: 2em; cursor: pointer; text-align: center; transition: background-color 0.3s; }
+  #juego-desbloquea .action-btn:hover { background-color: #b8a6be; }
+  #juego-desbloquea .case-indicator { text-align: center; margin-top: 0.9em; font-size: 1em; }
+  #juego-desbloquea .final-screen { text-align: center; display: none; flex: 1; flex-direction: column; align-items: center; justify-content: center; padding-bottom: 3em; }
+  #juego-desbloquea .trophy { font-size: 4em; margin-bottom: 0.15em; }
+  #juego-desbloquea .final-title { background-color: #d8b4e2; display: inline-block; padding: 0.4em 1.8em; border-radius: 2em; font-size: 1.5em; font-weight: bold; margin-bottom: 0.9em; }
+  #juego-desbloquea .final-msg { font-size: 1.3em; margin-bottom: 1.2em; }
+  #juego-desbloquea .final-text { font-size: 1.2em; margin-bottom: 1.5em; line-height: 1.4; }
+  #juego-desbloquea .floral-decoration { position: absolute; bottom: 0; left: 0; width: 100%; height: 9em; pointer-events: none; z-index: 0;
+    background-image: radial-gradient(circle at 10% 90%, #a0c4ff 15%, transparent 16%), radial-gradient(circle at 20% 95%, #a0c4ff 10%, transparent 11%), radial-gradient(circle at 30% 85%, #a0c4ff 12%, transparent 13%), radial-gradient(circle at 60% 90%, #a0c4ff 15%, transparent 16%), radial-gradient(circle at 70% 95%, #a0c4ff 10%, transparent 11%), radial-gradient(circle at 85% 85%, #a0c4ff 15%, transparent 16%);
+    opacity: 0.6; }
+  #juego-desbloquea .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<div class="book-wrapper">
+  <div class="book-shadow"></div>
+  <div class="book" id="book"></div>
+</div>
+
+<div class="nav-buttons">
+  <button class="nav-btn" id="prevBtn" onclick="prevPage()">← Anterior</button>
+  <div class="page-indicator" id="pageIndicator"></div>
+  <button class="nav-btn" id="nextBtn" onclick="nextPage()">Siguiente →</button>
+</div>
+
+<script>
+/* ============================================================
+   CONFIGURACIÓN DE LAS HOJAS 
+   ============================================================ */
+const sheets = [
+  { front: { type: 'image', src: 'imgr/RJ1.png' }, back: { type: 'image', src: 'imgr/RJ2.png' } },
+  { front: { type: 'image', src: 'imgr/RJ3.png' }, back: { type: 'image', src: 'imgr/RJ4.png' } },
+  {
+    front: { type: 'image', src: 'imgr/RJ5.png' },
+    back: { type: 'interactive', html: `
+      <div class="game-container detective-escuela">
+        <div class="deco-school deco-s1">✏️</div><div class="deco-school deco-s2">📓</div><div class="deco-school deco-s3">🖊️</div><div class="deco-school deco-s4">📚</div>
+        <div class="d-header"><h1>EL DETECTIVE</h1><h2>de la escuela</h2><p>¡Organiza el día de estudio!</p></div>
+        <div class="d-top">
+          <div class="d-case"><h3>EL EXAMEN DIFÍCIL</h3><p>Un estudiante tiene un examen mañana. Se siente abrumado. ¡Ayúdale a crear un plan!</p><div class="d-case-img">🤯📚</div></div>
+          <div class="d-drop-zone" id="dropZone"><h3>PLAN CORRECTO</h3><div class="drop-hint">(Arrastra aquí)</div></div>
+        </div>
+        <div class="d-cards-area" id="cardsArea">
+          <div class="d-card" draggable="true" data-correct="true"><div class="d-card-header">Regla 1-2-3</div><div class="d-card-body"><div class="d-card-icon">📚</div><div class="d-card-text">1 difícil, 2 medianas, 3 rápidas.</div></div></div>
+          <div class="d-card" draggable="true" data-correct="true"><div class="d-card-header">Método 25/5</div><div class="d-card-body"><div class="d-card-icon">⏱️</div><div class="d-card-text">25 min estudio, 5 descanso.</div></div></div>
+          <div class="d-card" draggable="true" data-correct="false"><div class="d-card-header">Explora futuro</div><div class="d-card-body"><div class="d-card-icon">🔍</div><div class="d-card-text">Encuentra tu curiosidad.</div></div></div>
+          <div class="d-card" draggable="true" data-correct="false"><div class="d-card-header">Ver serie</div><div class="d-card-body"><div class="d-card-icon">📺</div><div class="d-card-text">¡Maratón de TV!</div></div></div>
+          <div class="d-card" draggable="true" data-correct="false"><div class="d-card-header">Dormir</div><div class="d-card-body"><div class="d-card-icon">😴</div><div class="d-card-text">Mañana será otro día.</div></div></div>
+          <div class="d-card" draggable="true" data-correct="false"><div class="d-card-header">Videojuegos</div><div class="d-card-body"><div class="d-card-icon">🎮</div><div class="d-card-text">¡Nivel a tope!</div></div></div>
+        </div>
+        <button class="d-btn" onclick="validateSchoolDetective()">VALIDAR PLAN</button>
+        <div class="modal-overlay" id="modal-escuela"><div class="modal-content"><h3 id="modal-escuela-title"></h3><p id="modal-escuela-text"></p><button onclick="document.getElementById('modal-escuela').classList.remove('show')">Cerrar</button></div></div>
+      </div>
+    ` },
+  },
+  { front: { type: 'image', src: 'imgr/RJ7.png' }, back: { type: 'image', src: 'imgr/RJ8.png' } },
+  { front: { type: 'image', src: 'imgr/RJ9.png' }, back: { type: 'image', src: 'imgr/RJ10.png' } },
+  {
+    front: { type: 'interactive', html: `
+      <div class="game-container piezas-amistad">
+        <div class="pa-title">UNE LAS PIEZAS DE LA <span>AMISTAD</span></div>
+        <div class="pa-subtitle">Haz clic en una situación de la izquierda y luego en su cualidad correspondiente.</div>
+        <div class="pa-grid">
+          <div class="pa-row"><div class="pa-left" data-id="1">Escuchar a un amigo cuando tiene un problema.</div><div class="pa-right" data-match="3">Comprensión</div></div>
+          <div class="pa-row"><div class="pa-left" data-id="2">Cumplir las promesas que haces.</div><div class="pa-right" data-match="5">Honestidad</div></div>
+          <div class="pa-row"><div class="pa-left" data-id="3">Ayudar a un amigo cuando está pasando por un momento difícil.</div><div class="pa-right" data-match="1">Apoyo</div></div>
+          <div class="pa-row"><div class="pa-left" data-id="4">Respetar sus opiniones, aunque sean diferentes.</div><div class="pa-right" data-match="2">Confianza</div></div>
+          <div class="pa-row"><div class="pa-left" data-id="5">Decir siempre la verdad.</div><div class="pa-right" data-match="4">Respeto</div></div>
+        </div>
+        <button class="pa-btn" id="btnConfirmarAmistad">CONFIRMAR</button>
+        <div class="modal-overlay" id="modal-amistad"><div class="modal-content"><h3 id="modal-amistad-title"></h3><p id="modal-amistad-text"></p><button onclick="document.getElementById('modal-amistad').classList.remove('show')">Cerrar</button></div></div>
+      </div>
+    ` },
+    back: { type: 'image', src: 'imgr/RJ12.png' }
+  },
+  { front: { type: 'image', src: 'imgr/RJ13.png' }, back: { type: 'image', src: 'imgr/RJ14.png' } },
+  { front: { type: 'image', src: 'imgr/RJ15.png' }, back: { type: 'image', src: 'imgr/RJ16.png' } },
+  {
+    front: { type: 'image', src: 'imgr/RJ17.png' },
+    back: { type: 'interactive', html: `
+      <div class="game-container detective-familia">
+        <div class="df-title">EL DETECTIVE <span>de la familia</span></div>
+        <div class="df-card" id="df-card"></div>
+        <div class="df-options" id="df-options"></div>
+        <button class="df-btn" id="btnNextCase">Siguiente Caso →</button>
+      </div>
+    ` }
+  },
+  { front: { type: 'image', src: 'imgr/RJ19.png' }, back: { type: 'image', src: 'imgr/RJ20.png' } },
+  {
+    front: { type: 'interactive', html: `
+      <div class="dj-root">
+        <div class="dj-wrap">
+          <div id="juego-desbloquea">
+            <div class="header"><h1>DESBLOQUEA</h1><h2>tu futuro</h2></div>
+            <div class="intro-text">Tu misión es superar 5 casos relacionados con las decisiones de la escuela, los amigos y los padres. Cada caso te dará una clave para escapar.</div>
+            <div class="progress-bar" id="djProgressBar"></div>
+            <div id="djGameContent"></div>
+            <div class="final-screen" id="djFinalScreen">
+              <div class="trophy">🏆</div>
+              <div class="final-title">¡MISIÓN COMPLETADA!</div>
+              <p class="final-msg">¡Superaste los 5 casos!</p>
+              <p class="final-text">Las buenas decisiones se construyen con responsabilidad, respeto y comunicación.</p>
+              <button class="action-btn" onclick="reiniciarDesbloquea()">Volver a jugar</button>
+              <div class="case-indicator">CASO 5 DE 5</div>
+            </div>
+            <div class="floral-decoration"></div>
+          </div>
+        </div>
+        <div class="modal-overlay" id="dj-modal"><div class="modal-content"><h3 id="dj-modal-title"></h3><p id="dj-modal-text"></p><button onclick="document.getElementById('dj-modal').classList.remove('show')">Cerrar</button></div></div>
+      </div>
+    ` },
+    back: { type: 'image', src: 'imgr/RJ22.png' }
+  }
+];
+
+/* ============================================================
+   CONSTRUCCIÓN DEL LIBRO
+   ============================================================ */
+const book = document.getElementById('book');
+
+sheets.forEach((sheet, i) => {
+  const frontEl = document.createElement('div');
+  frontEl.className = 'page right';
+  frontEl.dataset.sheet = i;
+  
+  const frontContent = document.createElement('div');
+  frontContent.className = 'zoom-pan-container';
+  frontContent.id = `page-content-${i}-f`;
+  frontContent.innerHTML = sheet.front.type === 'image' ? `<img src="${sheet.front.src}" class="page-img">` : sheet.front.html;
+  
+  frontEl.innerHTML = `
+    <div class="page-zoom">
+      <button class="zoom-btn" onclick="zoomPage('${frontContent.id}', 0.25)">+</button>
+      <button class="zoom-btn" onclick="zoomPage('${frontContent.id}', -0.25)">-</button>
+    </div>
+  `;
+  frontEl.appendChild(frontContent);
+  book.appendChild(frontEl);
+
+  const backEl = document.createElement('div');
+  backEl.className = 'page left';
+  backEl.dataset.sheet = i;
+  
+  const backContent = document.createElement('div');
+  backContent.className = 'zoom-pan-container';
+  backContent.id = `page-content-${i}-b`;
+  backContent.innerHTML = sheet.back.type === 'image' ? `<img src="${sheet.back.src}" class="page-img">` : sheet.back.html;
+  
+  backEl.innerHTML = `
+    <div class="page-zoom">
+      <button class="zoom-btn" onclick="zoomPage('${backContent.id}', 0.25)">+</button>
+      <button class="zoom-btn" onclick="zoomPage('${backContent.id}', -0.25)">-</button>
+    </div>
+  `;
+  backEl.appendChild(backContent);
+  book.appendChild(backEl);
+});
+
+/* ============================================================
+   LÓGICA DE ZOOM Y PAN (ARRASTRE INTERNO)
+   El zoom se aplica solo al contenido de esa página (recortado
+   por la propia hoja). Al llegar al mínimo vuelve a su posición
+   original con una animación suave.
+   ============================================================ */
+const pageStates = {}; 
+const MIN_SCALE = 1;
+const MAX_SCALE = 3;
+
+function zoomPage(id, amount) {
+  if (!pageStates[id]) pageStates[id] = { scale: 1, x: 0, y: 0 };
+  const s = pageStates[id];
+
+  s.scale = Math.round((s.scale + amount) * 100) / 100;
+  if (s.scale > MAX_SCALE) s.scale = MAX_SCALE;
+
+  if (s.scale <= MIN_SCALE) {
+    // Tope mínimo: se acomoda automáticamente a su estado original
+    s.scale = MIN_SCALE;
+    s.x = 0;
+    s.y = 0;
+  } else {
+    applyBounds(id);
+  }
+
+  updateTransform(id);
+}
+
+function resetZoom(id) {
+  if (pageStates[id]) {
+    pageStates[id] = { scale: 1, x: 0, y: 0 };
+    updateTransform(id);
+  }
+}
+
+function resetAllZoom() {
+  Object.keys(pageStates).forEach(resetZoom);
+}
+
+function updateTransform(id) {
+  const el = document.getElementById(id);
+  if (el && pageStates[id]) {
+    const s = pageStates[id];
+    el.style.transform = `translate(${s.x}px, ${s.y}px) scale(${s.scale})`;
+  }
+}
+
+function applyBounds(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  
+  const s = pageStates[id];
+  const containerWidth = el.offsetWidth;
+  const containerHeight = el.offsetHeight;
+  
+  const maxTranslateX = (containerWidth * s.scale - containerWidth) / 2;
+  const maxTranslateY = (containerHeight * s.scale - containerHeight) / 2;
+
+  if (s.x > maxTranslateX) s.x = maxTranslateX;
+  if (s.x < -maxTranslateX) s.x = -maxTranslateX;
+
+  if (s.y > maxTranslateY) s.y = maxTranslateY;
+  if (s.y < -maxTranslateY) s.y = -maxTranslateY;
+}
+
+let isPanning = false;
+let startPanX, startPanY;
+let currentPanContainer = null;
+
+document.querySelectorAll('.page').forEach(page => {
+  page.addEventListener('mousedown', (e) => {
+    const container = page.querySelector('.zoom-pan-container');
+    if (container && pageStates[container.id] && pageStates[container.id].scale > 1) {
+      if (e.target.closest('.page-zoom') || e.target.closest('button') || e.target.closest('input') || e.target.closest('.pa-right') || e.target.closest('.pa-left') || e.target.closest('.df-option') || e.target.closest('.d-card') || e.target.closest('.option')) {
+        return; 
+      }
+      isPanning = true;
+      currentPanContainer = container;
+      container.classList.add('panning');
+      startPanX = e.clientX - pageStates[container.id].x;
+      startPanY = e.clientY - pageStates[container.id].y;
+      e.preventDefault(); 
+    }
+  });
+});
+
+document.addEventListener('mousemove', (e) => {
+  if (!isPanning || !currentPanContainer) return;
+  
+  const id = currentPanContainer.id;
+  pageStates[id].x = e.clientX - startPanX;
+  pageStates[id].y = e.clientY - startPanY;
+  
+  applyBounds(id);
+  updateTransform(id);
+});
+
+document.addEventListener('mouseup', () => {
+  if (currentPanContainer) currentPanContainer.classList.remove('panning');
+  isPanning = false;
+  currentPanContainer = null;
+});
+
+/* ============================================================
+   NAVEGACIÓN Y ANIMACIÓN DE PÁGINAS
+   ============================================================ */
+let currentSheet = 0;
+const totalSheets = sheets.length;
+let isAnimating = false;
+let flippingSheet = -1;
+const FLIP_MS = 1200;
+
+function updateBook() {
+  document.querySelectorAll('.page').forEach(page => {
+    const sheetIndex = parseInt(page.dataset.sheet);
+    const isRight = page.classList.contains('right');
+    const isPassed = currentSheet > sheetIndex;
+    const isFlipping = sheetIndex === flippingSheet;
+
+    page.classList.toggle('flipped', isPassed);
+    page.classList.toggle('flipping', isFlipping);
+
+    // Apilado correcto: la hoja que gira siempre queda por encima de todo
+    if (isFlipping) {
+      page.style.zIndex = 1000;
+    } else if (isRight) {
+      page.style.zIndex = totalSheets - sheetIndex + 10;   // la hoja actual arriba del montón derecho
+    } else {
+      page.style.zIndex = isPassed ? sheetIndex + 10 : 0;  // la última hoja pasada arriba del montón izquierdo
+    }
+
+    // Solo la página visible recibe clics
+    const visible = isRight ? sheetIndex === currentSheet : sheetIndex === currentSheet - 1;
+    page.style.pointerEvents = (visible || isFlipping) ? 'auto' : 'none';
+  });
+
+  document.getElementById('prevBtn').disabled = currentSheet === 0 || isAnimating;
+  document.getElementById('nextBtn').disabled = currentSheet >= totalSheets || isAnimating;
+  document.getElementById('pageIndicator').textContent = currentSheet === 0 ? 'Portada' : `Hoja ${currentSheet} de ${totalSheets}`;
+}
+
+function flipTo(newSheet, flipped) {
+  isAnimating = true;
+  flippingSheet = flipped;
+  resetAllZoom();
+  currentSheet = newSheet;
+  updateBook();
+  setTimeout(() => {
+    isAnimating = false;
+    flippingSheet = -1;
+    updateBook();
+  }, FLIP_MS + 50);
+}
+
+function nextPage() {
+  if (currentSheet < totalSheets && !isAnimating) flipTo(currentSheet + 1, currentSheet);
+}
+
+function prevPage() {
+  if (currentSheet > 0 && !isAnimating) flipTo(currentSheet - 1, currentSheet - 1);
+}
+
+// Soporte para teclado
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight') nextPage();
+  if (e.key === 'ArrowLeft') prevPage();
+});
+
+setTimeout(() => {
+  updateBook();
+  initSchoolDetective();
+  initPiezasAmistad();
+  initDetectiveFamilia();
+  initDesbloquea();
+}, 100);
+
+/* ============================================================
+   LÓGICA JUEGOS
+   ============================================================ */
+function initSchoolDetective() {
+  const dropZone = document.getElementById('dropZone');
+  const cards = document.querySelectorAll('.d-card');
+  const btn = document.querySelector('.d-btn');
+  
+  if (!dropZone) return;
+  let draggedCard = null;
+  let correctDropped = 0;
+
+  cards.forEach(card => {
+    card.addEventListener('dragstart', (e) => {
+      if (card.parentElement.id === 'dropZone') return;
+      draggedCard = card; card.classList.add('dragging');
+    });
+    card.addEventListener('dragend', () => { card.classList.remove('dragging'); draggedCard = null; });
+  });
+
+  dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+  dropZone.addEventListener('drop', (e) => {
+    e.preventDefault(); dropZone.classList.remove('drag-over');
+    if (!draggedCard) return;
+    if (draggedCard.dataset.correct === 'true') {
+      dropZone.appendChild(draggedCard);
+      draggedCard.classList.add('correct');
+      draggedCard.setAttribute('draggable', 'false');
+      correctDropped++;
+    } else {
+      draggedCard.classList.add('wrong');
+      setTimeout(() => draggedCard.classList.remove('wrong'), 400);
+    }
+  });
+
+  if(btn) {
+    btn.addEventListener('click', () => {
+      const modal = document.getElementById('modal-escuela');
+      document.getElementById('modal-escuela-title').textContent = correctDropped === 2 ? '🎉 ¡Felicidades!' : '🔍 Sigue investigando...';
+      document.getElementById('modal-escuela-text').textContent = correctDropped === 2 ? 'Has encontrado el plan de estudio perfecto.' : 'Faltan tarjetas correctas.';
+      modal.classList.add('show');
+    });
+  }
+}
+
+let selectedLeft = null;
+
+function initPiezasAmistad() {
+  const leftItems = document.querySelectorAll('.pa-left');
+  const rightItems = document.querySelectorAll('.pa-right');
+  
+  if(leftItems.length === 0) return;
+
+  leftItems.forEach(left => {
+    left.addEventListener('click', () => {
+      if (left.classList.contains('matched')) return;
+      leftItems.forEach(l => l.style.borderColor = 'transparent');
+      left.style.borderColor = '#333';
+      selectedLeft = left;
+    });
+  });
+
+  rightItems.forEach(right => {
+    right.addEventListener('click', () => {
+      if (right.classList.contains('matched') || !selectedLeft) return;
+      
+      if (right.dataset.match === selectedLeft.dataset.id) {
+        right.classList.add('matched');
+        selectedLeft.classList.add('matched');
+        selectedLeft.style.borderColor = 'transparent';
+        selectedLeft.style.background = '#a8e6cf';
+        selectedLeft = null;
+      } else {
+        right.style.background = '#f8d7da';
+        setTimeout(() => right.style.background = '#aed2ea', 500);
+      }
+    });
+  });
+
+  document.getElementById('btnConfirmarAmistad').addEventListener('click', () => {
+    const total = 5;
+    const matched = document.querySelectorAll('.pa-right.matched').length;
+    document.getElementById('modal-amistad-title').textContent = matched === total ? '🎉 ¡Excelente!' : '🔍 Sigue intentando';
+    document.getElementById('modal-amistad-text').textContent = `Has unido ${matched} de ${total} piezas correctamente.`;
+    document.getElementById('modal-amistad').classList.add('show');
+  });
+}
+
+let currentCase = 1;
+
+function initDetectiveFamilia() {
+  if(!document.getElementById('btnNextCase')) return;
+  renderCase(1);
+
+  document.getElementById('btnNextCase').addEventListener('click', () => {
+    if (currentCase < 3) { currentCase++; renderCase(currentCase); } 
+    else { currentCase = 1; renderCase(currentCase); }
+  });
+}
+
+function renderCase(caseNum) {
+  const card = document.getElementById('df-card');
+  const optionsContainer = document.getElementById('df-options');
+  const btnNext = document.getElementById('btnNextCase');
+  
+  const cases = {
+    1: { bgColor: '#e9a4b8', titleColor: '#d9668f', subtitleColor: '#c0523d', title: 'Caso 1:', img: 'imgr/caso1', text: 'Un joven quiere contarle algo a su mamá, pero ella está ocupada. ¿Qué sería mejor hacer?', options: ['Gritarle para llamar su atención', 'Buscar un momento adecuado para conversar', 'Dejar de hablarle'], correct: 1 },
+    2: { bgColor: '#8cc5d8', titleColor: '#0f5473', subtitleColor: '#1a7a8a', title: 'Caso 2:', img: 'imgr/caso2', text: 'Un hijo no está de acuerdo con una regla de sus padres. ¿Qué puede hacer?', options: ['Explicar respetuosamente su opinión', 'Ignorar la regla', 'Responder con insultos'], correct: 0 },
+    3: { bgColor: '#aed2ea', titleColor: '#d9668f', subtitleColor: '#1a7a8a', title: 'Caso 3:', img: 'imgr/caso3', text: 'Un padre escucha a su hijo sin interrumpirlo. ¿Qué demuestra?', options: ['Desinterés', 'Respeto y atención', 'Enojo'], correct: 1 }
+  };
+
+  const data = cases[caseNum];
+  
+  document.querySelector('.df-title').style.color = data.titleColor;
+  document.querySelector('.df-title span').style.color = data.subtitleColor;
+  card.style.background = data.bgColor;
+  
+  card.innerHTML = `<h3>${data.title}</h3><p>${data.text}</p><div class="df-img-slot"></div>`;
+  loadCaseImage(card.querySelector('.df-img-slot'), data.img, data.title);
+
+  optionsContainer.innerHTML = '';
+  data.options.forEach((optText, index) => {
+    const div = document.createElement('div');
+    div.className = 'df-option';
+    div.innerHTML = `<span class="df-circle"></span> ${optText}`;
+    div.addEventListener('click', () => selectOption(div, index, data.correct));
+    optionsContainer.appendChild(div);
+  });
+
+  btnNext.textContent = caseNum === 3 ? '🔄 Reiniciar Casos' : 'Siguiente Caso →';
+}
+
+// Busca la imagen del caso probando varias extensiones (Windows suele ocultarlas)
+function loadCaseImage(slot, base, alt) {
+  const exts = ['png', 'jpg', 'jpeg', 'webp', 'PNG', 'JPG', 'JPEG', 'jfif', 'gif'];
+  const placeholder = '<div class="df-img-placeholder">ESPACIO PARA IMAGEN</div>';
+  let i = 0;
+  const img = new Image();
+  img.className = 'df-img';
+  img.alt = alt;
+  img.onload = () => { slot.innerHTML = ''; slot.appendChild(img); };
+  img.onerror = () => {
+    i++;
+    if (i < exts.length) img.src = `${base}.${exts[i]}`;
+    else slot.innerHTML = placeholder;
+  };
+  slot.innerHTML = placeholder;
+  img.src = `${base}.${exts[0]}`;
+}
+
+function selectOption(el, selectedIndex, correctIndex) {
+  const options = document.querySelectorAll('.df-option');
+  if (options[0].classList.contains('selected') || options[0].classList.contains('wrong') || options[0].classList.contains('correct')) return;
+  options.forEach(o => o.classList.remove('selected', 'correct', 'wrong'));
+  el.classList.add('selected');
+  if (selectedIndex === correctIndex) { el.classList.add('correct'); } 
+  else { el.classList.add('wrong'); options[correctIndex].classList.add('correct'); }
+}
+/* ============================================================
+   JUEGO: DESBLOQUEA TU FUTURO
+   ============================================================ */
+const djCasos = [
+  { id: 1, categoria: "Escuela", titulo: "Caso 1 · El trabajo pendiente", pregunta: "Tienes un proyecto importante para entregar, pero tus amigos quieren jugar videojuegos toda la tarde. ¿Qué haces?",
+    opciones: [ { texto: "Dejo el proyecto para el último día", correcta: false }, { texto: "Organizo mi tiempo y avanzo con el proyecto", correcta: true }, { texto: "Le pido a alguien que lo haga por mí", correcta: false } ] },
+  { id: 2, categoria: "Amigos", titulo: "Caso 2 · La presión del grupo", pregunta: "Tus amigos quieren que te burles de un compañero para que el grupo se divierta. ¿Qué decides?",
+    opciones: [ { texto: "Me uno para no quedar fuera", correcta: false }, { texto: "Me alejo y respeto al compañero", correcta: true }, { texto: "Grabo la burla para compartirla", correcta: false } ] },
+  { id: 3, categoria: "Padres", titulo: "Caso 3 · El conflicto en casa", pregunta: "Tus padres no están de acuerdo con una salida que quieres hacer. ¿Cómo reaccionas?",
+    opciones: [ { texto: "Escucho sus razones y explico mi opinión", correcta: true }, { texto: "Grito hasta conseguir permiso", correcta: false }, { texto: "Me voy sin avisar", correcta: false } ] },
+  { id: 4, categoria: "Padres", titulo: "Caso 4 · La decisión difícil", pregunta: "Un amigo te pide las respuestas de un examen para copiarlas. ¿Qué haces?",
+    opciones: [ { texto: "Se las paso porque es mi amigo", correcta: false }, { texto: "Le digo que puedo ayudarlo a estudiar, pero no a copiar", correcta: true }, { texto: "Le doy las respuestas sin que nadie se entere", correcta: false } ] },
+  { id: 5, categoria: "PADRES", titulo: "Caso 5 · Una nueva oportunidad", pregunta: "Después de una discusión, quieres mejorar la relación con tus padres. ¿Cuál sería un buen comienzo?",
+    opciones: [ { texto: "Esperar que ellos hagan todo", correcta: false }, { texto: "Reconocer tu parte y buscar un momento para conversar", correcta: true }, { texto: "Actuar como si nada hubiera pasado", correcta: false } ] }
+];
+
+let djIndex = 0;
+
+function djModal(titulo, texto) {
+  document.getElementById('dj-modal-title').textContent = titulo;
+  document.getElementById('dj-modal-text').textContent = texto;
+  document.getElementById('dj-modal').classList.add('show');
+}
+
+function initDesbloquea() {
+  if (!document.getElementById('djGameContent')) return;
+  djIndex = 0;
+  document.getElementById('djFinalScreen').style.display = 'none';
+  document.getElementById('djGameContent').classList.remove('hidden');
+  djRenderProgress();
+  djRenderCaso();
+}
+
+function djRenderProgress() {
+  const bar = document.getElementById('djProgressBar');
+  bar.innerHTML = '';
+  for (let i = 1; i <= 5; i++) {
+    const step = document.createElement('div');
+    step.className = 'progress-step' + (i <= djIndex ? ' unlocked' : '');
+    step.innerHTML = `<span class="lock-icon">${i <= djIndex ? '🔓' : '🔒'}</span><span>${i}</span>`;
+    bar.appendChild(step);
+  }
+}
+
+function djRenderCaso() {
+  if (djIndex >= djCasos.length) { djMostrarFinal(); return; }
+  const caso = djCasos[djIndex];
+  const opciones = caso.opciones.map((o, i) => `
+    <label class="option">
+      <input type="radio" name="dj-decision" value="${i}">
+      <span class="custom-radio"></span>
+      ${o.texto}
+    </label>`).join('');
+
+  document.getElementById('djGameContent').innerHTML = `
+    <div class="category-tag">${caso.categoria}</div>
+    <h3 class="case-title">${caso.titulo}</h3>
+    <p class="case-question">${caso.pregunta}</p>
+    <span class="decision-label">¿Cuál es tu decisión?</span>
+    <div class="options">${opciones}</div>
+    <button class="action-btn" id="djNextBtn">Siguiente caso</button>
+    <div class="case-indicator">CASO ${caso.id} DE 5</div>`;
+
+  document.getElementById('djNextBtn').addEventListener('click', djValidar);
+}
+
+function djValidar() {
+  const sel = document.querySelector('input[name="dj-decision"]:checked');
+  if (!sel) { djModal('☝️ Elige una opción', 'Selecciona una decisión para continuar.'); return; }
+  if (djCasos[djIndex].opciones[parseInt(sel.value)].correcta) {
+    djIndex++;
+    djRenderProgress();
+    djRenderCaso();
+  } else {
+    djModal('🔍 Inténtalo de nuevo', 'Esa no es la mejor decisión. ¡Piénsalo otra vez!');
+  }
+}
+
+function djMostrarFinal() {
+  document.getElementById('djGameContent').classList.add('hidden');
+  document.getElementById('djFinalScreen').style.display = 'flex';
+  djIndex = 5;
+  djRenderProgress();
+}
+
+function reiniciarDesbloquea() { initDesbloquea(); }
+</script>
+
+</body>
+</html>
